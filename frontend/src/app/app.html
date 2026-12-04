@@ -1,0 +1,126 @@
+<nav class="navbar">
+  <div class="brand">Stock Scanner</div>
+  <div class="nav-actions">
+    <button class="btn primary" (click)="getAllStocks()" [disabled]="loading()">
+      {{ loading() ? 'Fetching…' : 'Get All Stocks' }}
+    </button>
+    <button class="btn" [class.active]="view() === 'gap'" (click)="showGap()">2% Gap</button>
+    <button class="btn" [class.active]="view() === 'sixmr'" (click)="showSixMonth()">
+      6 MR ({{ sixMonthCount() }})
+    </button>
+    <button class="btn" (click)="exportCsv()" [disabled]="visible().length === 0">Export CSV</button>
+    <button class="btn" (click)="loadSaved()" [disabled]="loading()">Saved Data</button>
+  </div>
+</nav>
+
+<main class="content">
+  <section class="rule">
+    @if (view() === 'gap') {
+      <div><strong>Rule 1:</strong> today's open must be at least 2% above yesterday's close.</div>
+    } @else {
+      <div><strong>6 MR:</strong> close is above the highest price of the previous 6 months.</div>
+    }
+    <div class="controls">
+      <input class="search" type="search" placeholder="Search symbol or name" (input)="onSearch($event)" />
+      @if (view() === 'gap') {
+        <label class="filter">
+          <input type="checkbox" [checked]="selectedOnly()" (change)="toggleSelectedOnly($event)" />
+          Selected only
+        </label>
+      }
+    </div>
+  </section>
+
+  @if (loading()) {
+    <p class="meta">Scanning all NSE stocks. This can take 1–3 minutes…</p>
+  }
+
+  @if (tradingDate()) {
+    <p class="meta">
+      Trading day: {{ tradingDate() }} ·
+      @if (summary(); as sm) {
+        NSE stocks: {{ sm.universe }} · Fetched: {{ sm.fetched }} · Failed: {{ sm.failed }} ·
+      } @else {
+        Stocks in DB: {{ totalCount() }} ·
+      }
+      2% gap: {{ selectedCount() }} · 6 MR: {{ sixMonthCount() }} ·
+      Showing: {{ visible().length }} · Last fetched: {{ fetchedAt() | date: 'dd MMM yyyy, hh:mm:ss a' : '+0530'  }}
+    </p>
+  }
+
+  @if (summary(); as sm) {
+    @if (sm.failed > 0) {
+      <p class="warn">
+        {{ sm.failed }} of {{ sm.universe }} stocks could not be fetched (usually API rate limiting, or suspended stocks).
+        Click <em>Get All Stocks</em> again to retry.
+      </p>
+    }
+  }
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  @if (visible().length === 0 && !loading() && !error()) {
+    <p class="empty">
+      @if (totalCount() === 0) { No data yet. Click <em>Get All Stocks</em>. }
+      @else { No stocks match the current filter. }
+    </p>
+  }
+
+  @if (visible().length > 0) {
+    @if (view() === 'gap') {
+      <table>
+        <thead>
+          <tr>
+            <th>Stock</th>
+            <th>Open</th>
+            <th>High</th>
+            <th>Low</th>
+            <th>Close / LTP</th>
+            <th>Prev Close</th>
+            <th>Gap %</th>
+            <th>Selected</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of visible(); track s.stockId) {
+            <tr [class.selected]="s.isSelected">
+              <td>{{ s.stockName }}</td>
+              <td>{{ s.todayOpeningPrice | number: '1.2-2' }}</td>
+              <td>{{ s.high | number: '1.2-2' }}</td>
+              <td>{{ s.low | number: '1.2-2' }}</td>
+              <td>{{ s.close | number: '1.2-2' }}</td>
+              <td>{{ s.lastDayClosingPrice | number: '1.2-2' }}</td>
+              <td [class.pos]="s.gapPercent >= 0" [class.neg]="s.gapPercent < 0">
+                {{ s.gapPercent | number: '1.2-2' }}%
+              </td>
+              <td>{{ s.isSelected ? '✔' : '' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <table>
+        <thead>
+          <tr>
+            <th>Stock</th>
+            <th>Close / LTP (y)</th>
+            <th>6M High (x)</th>
+            <th>Above High %</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of visible(); track s.stockId) {
+            <tr class="selected">
+              <td>{{ s.stockName }}</td>
+              <td>{{ s.close | number: '1.2-2' }}</td>
+              <td>{{ s.sixMonthHigh | number: '1.2-2' }}</td>
+              <td class="pos">{{ breakoutPercent(s) | number: '1.2-2' }}%</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</main>
